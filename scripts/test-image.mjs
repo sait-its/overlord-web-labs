@@ -50,7 +50,7 @@ try {
     ].join(" && ")],
     ["overlord11 & overlord12 find", [
       "su -s /bin/bash overlord11 -c 'find /etc/challenges2 -name trapped 2>/dev/null | grep trapped'",
-      "su -s /bin/bash overlord12 -c 'find /usr/lib/systemd -user overlord12 -size 41c 2>/dev/null | grep torch'",
+      "test \"$(su -s /bin/bash overlord12 -c 'find / -type f -user overlord12 -size 41c 2>/dev/null')\" = /usr/lib/systemd/user/timers.target.wants/torch",
     ].join(" && ")],
     ["overlord14 sudo", [
       "su -s /bin/bash overlord14 -c 'sudo -l | grep runme.sh'",

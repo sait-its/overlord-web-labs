@@ -11,6 +11,14 @@ fi
 
 hostname overlord 2>/dev/null || true
 
+# Restrict unkernel's internal overlay mount tree to root so non-root users
+# (e.g. overlord12's `find /`) do not see duplicate lower-layer files.
+if [ -d /run/kw-lower ]; then
+  mount -o remount,rw /run/kw-lower 2>/dev/null && \
+    chmod 700 /run/kw-lower 2>/dev/null && \
+    mount -o remount,ro /run/kw-lower 2>/dev/null || true
+fi
+
 # Run unkernel's vsock tty/exec daemon without spawning an unused console shell on hvc0.
 action=""
 trap 'action=poweroff' USR1
