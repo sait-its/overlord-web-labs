@@ -1,0 +1,309 @@
+# Build a Debian trixie (arm64 / aarch64) Overlord EROFS image for unkernel
+# Builds fast on amd64 Docker hosts without needing binfmt_misc, qemu, or --privileged.
+ARG PACKER_PLATFORM=linux/amd64
+FROM --platform=$PACKER_PLATFORM debian:trixie-slim AS packer
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+      mmdebstrap \
+      fakeroot \
+      erofs-utils \
+      ca-certificates \
+      openssl \
+      python3 \
+    && rm -rf /var/lib/apt/lists/*
+
+# 1. Cross-bootstrap Debian trixie (arm64) minbase with bash & grep
+RUN fakeroot mmdebstrap \
+      --mode=chrootless \
+      --architectures=arm64 \
+      --variant=minbase \
+      --include=bash,grep \
+      trixie /tmp/rootfs.tar http://deb.debian.org/debian && \
+    mkdir -p /rootfs && \
+    tar -xf /tmp/rootfs.tar -C /rootfs && \
+    rm -f /tmp/rootfs.tar
+
+# 2. Download & unpack Overlord packages and their arm64 dependencies into /rootfs
+# Keep manpages and info files because Overlord teaches man, whatis, and info.
+RUN mkdir -p /tmp/debs/partial && \
+    apt-get \
+      -o APT::Architecture=arm64 \
+      -o APT::Architectures=arm64 \
+      -o Dir::Etc::sourcelist=/rootfs/etc/apt/sources.list \
+      -o Dir::Etc::sourceparts=- \
+      -o Dir::State=/rootfs/var/lib/apt \
+      -o Dir::State::status=/rootfs/var/lib/dpkg/status \
+      -o Dir::Cache=/tmp/debs \
+      update && \
+    apt-get \
+      -o APT::Architecture=arm64 \
+      -o APT::Architectures=arm64 \
+      -o Dir::Etc::sourcelist=/rootfs/etc/apt/sources.list \
+      -o Dir::Etc::sourceparts=- \
+      -o Dir::State=/rootfs/var/lib/apt \
+      -o Dir::State::status=/rootfs/var/lib/dpkg/status \
+      -o Dir::Cache=/tmp/debs \
+      -o Dir::Cache::archives=/tmp/debs \
+      install -y --download-only --no-install-recommends \
+        findutils grep sed gawk vim-tiny less man-db manpages info \
+        passwd sudo procps debianutils ncurses-bin \
+        policycoreutils selinux-utils cowsay sl && \
+    for deb in /tmp/debs/*.deb; do dpkg-deb -x "$deb" /rootfs; done && \
+    ln -sf vim.tiny /rootfs/usr/bin/vi && \
+    ln -sf vim.tiny /rootfs/usr/bin/vim && \
+    ln -sf gawk /rootfs/usr/bin/awk && \
+    ln -sf less /rootfs/usr/bin/pager && \
+    if [ -e /rootfs/usr/games/cowsay ]; then ln -sf ../games/cowsay /rootfs/usr/bin/cowsay; fi && \
+    if [ -e /rootfs/usr/games/sl ]; then ln -sf ../games/sl /rootfs/usr/bin/sl; fi && \
+    rm -rf /tmp/debs /rootfs/var/lib/apt/lists/* /rootfs/var/cache/apt/archives/*.deb /rootfs/var/cache/debconf/* /rootfs/usr/share/locale/*
+
+# 2a. Ensure PAM common-* configs, setuid bits, and sudoers permissions work in chrootless rootfs
+RUN mkdir -p /rootfs/etc/pam.d /rootfs/var/cache/man && \
+    if [ ! -f /rootfs/etc/pam.d/common-auth ]; then \
+      printf 'auth\t[success=1 default=ignore]\tpam_unix.so nullok\nauth\trequisite\t\t\tpam_deny.so\nauth\trequired\t\t\tpam_permit.so\n' > /rootfs/etc/pam.d/common-auth; \
+    fi && \
+    if [ ! -f /rootfs/etc/pam.d/common-account ]; then \
+      printf 'account\t[success=1 new_authtok_reqd=done default=ignore]\tpam_unix.so\naccount\trequisite\t\t\tpam_deny.so\naccount\trequired\t\t\tpam_permit.so\n' > /rootfs/etc/pam.d/common-account; \
+    fi && \
+    if [ ! -f /rootfs/etc/pam.d/common-password ]; then \
+      printf 'password\t[success=1 default=ignore]\tpam_unix.so obscure sha512\npassword\trequisite\t\t\tpam_deny.so\npassword\trequired\t\t\tpam_permit.so\n' > /rootfs/etc/pam.d/common-password; \
+    fi && \
+    if [ ! -f /rootfs/etc/pam.d/common-session ]; then \
+      printf 'session\t[default=1]\t\t\tpam_permit.so\nsession\trequisite\t\t\tpam_deny.so\nsession\trequired\t\t\tpam_permit.so\nsession\trequired\t\t\tpam_unix.so\n' > /rootfs/etc/pam.d/common-session; \
+    fi && \
+    if [ ! -f /rootfs/etc/pam.d/common-session-noninteractive ]; then \
+      cp /rootfs/etc/pam.d/common-session /rootfs/etc/pam.d/common-session-noninteractive; \
+    fi && \
+    chown 0:0 /rootfs/usr/bin/su /rootfs/usr/bin/sudo && \
+    chmod 4755 /rootfs/usr/bin/su /rootfs/usr/bin/sudo && \
+    if [ -f /rootfs/etc/sudoers ]; then chown 0:0 /rootfs/etc/sudoers && chmod 440 /rootfs/etc/sudoers; fi && \
+    if [ -d /rootfs/usr/libexec/sudo ]; then chown -R 0:0 /rootfs/usr/libexec/sudo; fi
+
+# 3. Create overlord0 through overlord15 users (UIDs/GIDs 1000..1015) with exact passwords
+RUN python3 - <<'PY'
+import subprocess
+
+passwords = {
+    0: "overlord0",
+    1: "1BEE69A46BA811185C194762ABAEAE90",
+    2: "E3ABFA9AB481924E8F22247422B17A68",
+    3: "F8C3C541257A6C31F6FBC697A50F46D9FC8BCC30",
+    4: "disabled",
+    5: "FD477E59341B9866C2B2622CB1ABFA3",
+    6: "34BBC67B41EBCFED9EAF1763F087B6E0",
+    7: "A3A168019D845C6F0469104F66A9E744",
+    8: "E891392340E3414361AB82B4CEEDDAD3",
+    9: "0E66AA3785AE8FAEDD8A713A77EF5A46",
+    10: "And",
+    11: "7h3 pr1nc355 15 1n 4n07h3r c457l3!",
+    12: "FBEF888CC94EBD344345C7250DB64A53C60E5CFC",
+    13: "7C0AA8CD652DC931047D0BB0C4B0470FCEAD430B",
+    14: "11C8A5135D00B75FB33FCDCAE2D236254EC50832142",
+    15: "5BO6FFE738ADADC5B9AF63E6117AB9973AD78693",
+}
+
+with open("/rootfs/etc/passwd", "a") as fp, \
+     open("/rootfs/etc/group", "a") as fg, \
+     open("/rootfs/etc/shadow", "a") as fs:
+    for i in range(16):
+        uid = 1000 + i
+        user = f"overlord{i}"
+        gecos = "overlord0" if i == 0 else ""
+        pw_hash = subprocess.check_output(
+            ["openssl", "passwd", "-6", "-stdin"],
+            input=(passwords[i] + "\n").encode(),
+        ).decode().strip()
+        fp.write(f"{user}:x:{uid}:{uid}:{gecos}:/home/{user}:/bin/bash\n")
+        fg.write(f"{user}:x:{uid}:\n")
+        fs.write(f"{user}:{pw_hash}:20000:0:99999:7:::\n")
+PY
+RUN SHADOW_GID="$(awk -F: '$1=="shadow"{print $3}' /rootfs/etc/group)" && \
+    chown 0:"${SHADOW_GID:-42}" /rootfs/etc/shadow && \
+    chmod 640 /rootfs/etc/shadow && \
+    mkdir -p /rootfs/usr/lib /rootfs/usr/local/sbin /rootfs/data /rootfs/dev/pts /rootfs/dev/shm /rootfs/run /rootfs/tmp && \
+    for i in $(seq 0 15); do \
+      uid=$((1000 + i)); \
+      mkdir -p "/rootfs/home/overlord${i}"; \
+      chown "${uid}:${uid}" "/rootfs/home/overlord${i}"; \
+      chmod 700 "/rootfs/home/overlord${i}"; \
+    done
+
+# 4. Mark distro identity for unkernel's initramfs overlay & hostname
+COPY scripts/image-version /rootfs/usr/lib/kw-image
+RUN printf 'debiantrixie\n' > /rootfs/usr/lib/kw-distro && \
+    printf 'overlord\n' > /rootfs/etc/hostname && \
+    printf '127.0.0.1\tlocalhost overlord\n' > /rootfs/etc/hosts
+
+# 5. Copy Overlord cowfiles, instructions, banner, home files, SELinux config, challenges, sudoers, aliases
+COPY scripts/overlord-files/usr/share/cowsay/cows/ /rootfs/usr/share/cowsay/cows/
+COPY scripts/overlord-files/usr/share/cowsay/LICENSE.txt /rootfs/usr/share/doc/cowsay/overlord-upstream-license.txt
+
+COPY --chmod=604 scripts/overlord-files/home/instructions.txt /rootfs/home/instructions.txt
+COPY --chmod=644 scripts/overlord-files/etc/ssh/banner /rootfs/etc/ssh/banner
+
+# overlord0 home files
+COPY --chmod=444 scripts/overlord-files/home/overlord0/README /rootfs/home/overlord0/README
+COPY --chmod=644 scripts/overlord-files/home/overlord0/.bashrc /rootfs/home/overlord0/.bashrc
+COPY --chmod=444 scripts/overlord-files/home/overlord0/.bash_profile /rootfs/home/overlord0/.bash_profile
+COPY --chmod=444 scripts/overlord-files/home/overlord0/.bash_logout /rootfs/home/overlord0/.bash_logout
+RUN chown 1000:1000 /rootfs/home/overlord0/.bashrc /rootfs/home/overlord0/.bash_profile /rootfs/home/overlord0/.bash_logout
+
+# overlord1 home files
+COPY --chmod=444 scripts/overlord-files/home/overlord1/.bash_logout /rootfs/home/overlord1/.bash_logout
+COPY --chmod=444 scripts/overlord-files/home/overlord1/.bash_profile /rootfs/home/overlord1/.bash_profile
+COPY --chmod=444 scripts/overlord-files/home/overlord1/.bashrc /rootfs/home/overlord1/.bashrc
+COPY --chmod=400 scripts/overlord-files/home/overlord1/.README /rootfs/home/overlord1/.README
+RUN chown 1001:1001 /rootfs/home/overlord1/.bash_logout /rootfs/home/overlord1/.bash_profile /rootfs/home/overlord1/.bashrc && \
+    chown 1001:0 /rootfs/home/overlord1/.README
+
+# overlord2, 3 home files
+COPY --chmod=444 scripts/overlord-files/home/overlord2/ /rootfs/home/overlord2/
+COPY --chmod=444 scripts/overlord-files/home/overlord3/ /rootfs/home/overlord3/
+
+# overlord4 home files (special: .bash_history)
+COPY --chmod=400 scripts/overlord-files/home/overlord4/.bash_history /rootfs/home/overlord4/.bash_history
+COPY --chmod=444 scripts/overlord-files/home/overlord4/.bash_logout /rootfs/home/overlord4/.bash_logout
+COPY --chmod=444 scripts/overlord-files/home/overlord4/.bash_profile /rootfs/home/overlord4/.bash_profile
+COPY --chmod=444 scripts/overlord-files/home/overlord4/.bashrc /rootfs/home/overlord4/.bashrc
+RUN chown 1004:1004 /rootfs/home/overlord4/.bash_history /rootfs/home/overlord4/.bash_logout /rootfs/home/overlord4/.bash_profile /rootfs/home/overlord4/.bashrc
+
+# overlord5..9 home files
+COPY --chmod=444 scripts/overlord-files/home/overlord5/ /rootfs/home/overlord5/
+COPY --chmod=444 scripts/overlord-files/home/overlord6/ /rootfs/home/overlord6/
+COPY --chmod=444 scripts/overlord-files/home/overlord7/ /rootfs/home/overlord7/
+COPY --chmod=444 scripts/overlord-files/home/overlord8/ /rootfs/home/overlord8/
+COPY --chmod=444 scripts/overlord-files/home/overlord9/ /rootfs/home/overlord9/
+
+# overlord10 home files (special: secure)
+COPY --chmod=444 scripts/overlord-files/home/overlord10/.bash_logout /rootfs/home/overlord10/.bash_logout
+COPY --chmod=444 scripts/overlord-files/home/overlord10/.bash_profile /rootfs/home/overlord10/.bash_profile
+COPY --chmod=444 scripts/overlord-files/home/overlord10/.bashrc /rootfs/home/overlord10/.bashrc
+COPY --chmod=404 scripts/overlord-files/home/overlord10/secure /rootfs/home/overlord10/secure
+RUN chown 1010:1010 /rootfs/home/overlord10/.bash_logout /rootfs/home/overlord10/.bash_profile /rootfs/home/overlord10/.bashrc
+
+# overlord11..15 home files
+COPY --chmod=444 scripts/overlord-files/home/overlord11/ /rootfs/home/overlord11/
+COPY --chmod=444 scripts/overlord-files/home/overlord12/ /rootfs/home/overlord12/
+COPY --chmod=444 scripts/overlord-files/home/overlord13/ /rootfs/home/overlord13/
+COPY --chmod=444 scripts/overlord-files/home/overlord14/ /rootfs/home/overlord14/
+COPY --chmod=444 scripts/overlord-files/home/overlord15/ /rootfs/home/overlord15/
+
+# Set ownership for all standard users using numeric UIDs/GIDs
+RUN for i in 2 3 5 6 7 8 9 11 12 13 14 15; do \
+      uid=$((1000 + i)); \
+      chown "${uid}:${uid}" "/rootfs/home/overlord${i}/.bash_logout" "/rootfs/home/overlord${i}/.bash_profile" "/rootfs/home/overlord${i}/.bashrc"; \
+    done
+
+# SELinux configuration files (Level 2 & 3)
+COPY scripts/overlord-files/etc/selinux/ /rootfs/etc/selinux/
+RUN find /rootfs/etc/selinux -type d -exec chmod 755 {} \; && \
+    find /rootfs/etc/selinux -type f -exec chmod 644 {} \;
+
+# /challenges directory structure and permissions
+RUN mkdir -p /rootfs/challenges/data \
+      "/rootfs/challenges/Hall of Victory" \
+      /rootfs/challenges/overlord4 \
+      /rootfs/challenges/overlord5 \
+      /rootfs/challenges/overlord6 \
+      /rootfs/challenges/overlord7 \
+      /rootfs/challenges/overlord8 \
+      /rootfs/challenges/overlord9 \
+      /rootfs/challenges/overlord10 \
+      /rootfs/challenges/overlord11 \
+      /rootfs/challenges/overlord13 \
+      /rootfs/challenges/overlord14 && \
+    chmod 505 /rootfs/challenges && \
+    chmod 500 /rootfs/challenges/data && \
+    chmod 770 "/rootfs/challenges/Hall of Victory" && chown 0:1015 "/rootfs/challenges/Hall of Victory" && \
+    for i in 4 5 6 7 8 9 10 11 13; do \
+      uid=$((1000 + i)); \
+      chmod 550 "/rootfs/challenges/overlord${i}" && chown "0:${uid}" "/rootfs/challenges/overlord${i}"; \
+    done && \
+    chmod 750 /rootfs/challenges/overlord14 && chown 0:1014 /rootfs/challenges/overlord14
+
+# Challenge files (levels 4..14 + data)
+COPY --chmod=440 scripts/overlord-files/challenges/overlord4/one /rootfs/challenges/overlord4/one
+COPY --chmod=440 scripts/overlord-files/challenges/overlord4/two /rootfs/challenges/overlord4/two
+COPY --chmod=440 scripts/overlord-files/challenges/overlord4/three /rootfs/challenges/overlord4/three
+RUN chown 0:1004 /rootfs/challenges/overlord4/one /rootfs/challenges/overlord4/two /rootfs/challenges/overlord4/three
+
+COPY --chmod=440 scripts/overlord-files/challenges/overlord5/one /rootfs/challenges/overlord5/one
+COPY --chmod=440 scripts/overlord-files/challenges/overlord5/two /rootfs/challenges/overlord5/two
+COPY --chmod=440 scripts/overlord-files/challenges/overlord5/three /rootfs/challenges/overlord5/three
+RUN chown 0:1005 /rootfs/challenges/overlord5/one /rootfs/challenges/overlord5/two /rootfs/challenges/overlord5/three
+
+COPY --chmod=744 scripts/overlord-files/challenges/overlord6/thisfile /rootfs/challenges/overlord6/thisfile
+RUN chown 0:1006 /rootfs/challenges/overlord6/thisfile
+
+COPY --chmod=404 ["scripts/overlord-files/challenges/overlord7/a space in the filename", "/rootfs/challenges/overlord7/a space in the filename"]
+COPY --chmod=404 ["scripts/overlord-files/challenges/overlord8/-", "/rootfs/challenges/overlord8/-"]
+COPY --chmod=404 scripts/overlord-files/challenges/overlord9/findme /rootfs/challenges/overlord9/findme
+
+COPY --chmod=404 scripts/overlord-files/challenges/overlord10/passwdinhere.txt /rootfs/challenges/overlord10/passwdinhere.txt
+COPY --chmod=405 scripts/overlord-files/challenges/overlord10/script.sh /rootfs/challenges/overlord10/script.sh
+
+COPY scripts/overlord-files/etc/challenges2/ /rootfs/etc/challenges2/
+RUN find /rootfs/etc/challenges2 -type d -exec chmod 505 {} \; && \
+    find /rootfs/etc/challenges2 -type f -exec chmod 404 {} \;
+
+RUN mkdir -p /rootfs/usr/lib/systemd/user/timers.target.wants
+COPY --chmod=460 scripts/overlord-files/usr/lib/systemd/user/timers.target.wants/torch /rootfs/usr/lib/systemd/user/timers.target.wants/torch
+RUN chown 1012:0 /rootfs/usr/lib/systemd/user/timers.target.wants/torch
+
+COPY --chmod=404 scripts/overlord-files/challenges/overlord13/somewhereinhere /rootfs/challenges/overlord13/somewhereinhere
+
+COPY scripts/overlord-files/challenges/overlord14/ /rootfs/challenges/overlord14/
+RUN find /rootfs/challenges/overlord14 -name 'file*' -exec chmod 440 {} \; && \
+    chmod 744 /rootfs/challenges/overlord14/runme.sh && \
+    chown -R 0:1014 /rootfs/challenges/overlord14/
+
+COPY --chmod=400 scripts/overlord-files/challenges/data/P9 /rootfs/challenges/data/P9
+
+# Sudoers & global aliases & shell prompt
+RUN mkdir -p /rootfs/etc/sudoers.d /rootfs/etc/profile.d
+COPY --chmod=440 scripts/overlord-files/etc/sudoers.d/overlord14 /rootfs/etc/sudoers.d/overlord14
+COPY --chmod=644 scripts/overlord-files/etc/profile.d/00-aliases.sh /rootfs/etc/profile.d/00-aliases.sh
+RUN printf 'export PATH="/usr/local/bin:/usr/bin:/bin:/usr/games"\nexport TERM="${TERM:-xterm-256color}"\nif [ -n "${BASH_VERSION:-}" ]; then\n  PS1="\\u@\\h:\\w\\$ "\nfi\n' > /rootfs/etc/profile.d/01-overlord.sh && \
+    chmod 644 /rootfs/etc/profile.d/01-overlord.sh
+
+# 6. unkernel init script & shadow auth helper
+COPY --chmod=755 scripts/kw-init /rootfs/usr/local/sbin/kw-init
+COPY --chmod=700 scripts/overlord-auth /rootfs/usr/local/sbin/overlord-auth
+
+# 7. Pack into a tier-ordered, Zstd-compressed EROFS image labelled "kwroot" and stamp KWDISTRO header
+COPY scripts/make-ordered-tar.py /tmp/make-ordered-tar.py
+COPY scripts/stamp-distro-header.py /tmp/stamp-distro-header.py
+RUN IMAGE_ID="$(tr -d '\r\n' < /rootfs/usr/lib/kw-image)" && \
+    OUT_IMG="/out/debian-${IMAGE_ID}.erofs" && \
+    mkdir -p /out && \
+    python3 /tmp/make-ordered-tar.py /rootfs /tmp/rootfs-ordered.tar && \
+    mkfs.erofs --tar=f --sort=none -zzstd,level=15 -C131072 -Efragments,dedupe -L kwroot "$OUT_IMG" /tmp/rootfs-ordered.tar && \
+    rm -f /tmp/rootfs-ordered.tar && \
+    fsck.erofs "$OUT_IMG" && \
+    python3 /tmp/stamp-distro-header.py "$OUT_IMG" \
+      --distro "$(tr -d '\r\n' < /rootfs/usr/lib/kw-distro)" \
+      --image-id "$IMAGE_ID" \
+      --prefetch-mib 4 \
+      --background-mib 40
+
+# Build the static site with the generated root filesystem included.
+FROM --platform=$BUILDPLATFORM node:26-alpine AS web-build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY index.html vite.config.js ./
+COPY src ./src
+COPY public ./public
+COPY scripts/image-version ./scripts/image-version
+COPY --from=packer /out/ ./public/distros/
+RUN npm run build && \
+    rm -f dist/assets/kwvk-naga-*.wasm dist/assets/virgl-*.wasm dist/assets/virgl-*.mjs
+
+FROM nginx:alpine AS web
+COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --chmod=755 deploy/40-server-name.sh /docker-entrypoint.d/40-server-name.sh
+COPY --from=web-build /app/dist /usr/share/nginx/html
+EXPOSE 8080

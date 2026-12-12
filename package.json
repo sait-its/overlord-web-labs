@@ -1,0 +1,19 @@
+{
+  "name": "overlord-web-labs",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host --port 4173",
+    "build:image": "bash scripts/build-image.sh",
+    "test:image": "node scripts/test-image.mjs"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.5.0",
+    "ghostty-web": "0.4.0-next.25.g835eb27",
+    "unkernel": "v0.3.0-261211-8c60aa6",
+    "vite": "^8.4.2"
+  }
+}

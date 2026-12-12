@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/favicon/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon/favicon-16x16.png" />
+    <link rel="manifest" href="/favicon/site.webmanifest" />
+    <title>Overlord — Browser Linux Lab</title>
+  </head>
+  <body>
+    <div class="terminal-window">
+      <div class="title-bar">
+        <div class="title-bar-row-1">
+          <button class="instructions-btn hidden" id="instructions-btn" type="button">
+            Instructions
+          </button>
+          <div class="title" id="title-text">
+            <span class="overlord-brand">Overlord</span> - Initial username:
+            <span class="highlight">overlord0</span>, password:
+            <span class="highlight">overlord0</span>
+          </div>
+          <div class="progress-container" id="progress-container">
+            <div class="progress-bar">
+              <div class="progress-fill" id="progress-fill"></div>
+            </div>
+            <span class="progress-text" id="progress-text"></span>
+          </div>
+          <span class="server-badge hidden" id="server-badge"></span>
+        </div>
+
+        <div class="title-bar-row-2">
+          <button
+            class="icon-btn"
+            id="fingerprint-btn"
+            type="button"
+            title="Show Browser Fingerprint"
+          >
+            <img src="/assets/fingerprint.png" alt="Fingerprint" />
+          </button>
+          <div class="font-controls">
+            <button
+              class="icon-btn"
+              id="font-decrease"
+              type="button"
+              title="Decrease font size"
+            >
+              <img src="/assets/font-decrease.png" alt="Decrease font size" />
+            </button>
+            <button
+              class="icon-btn"
+              id="font-increase"
+              type="button"
+              title="Increase font size"
+            >
+              <img src="/assets/font-increase.png" alt="Increase font size" />
+            </button>
+          </div>
+          <span class="status-dot connecting" id="status-dot"></span>
+          <span id="status-text">Booting Linux…</span>
+          <button class="action-btn hidden" id="switch-user-btn" type="button">
+            Switch User
+          </button>
+          <button class="action-btn" id="btn-restart" type="button" disabled>
+            Restart VM
+          </button>
+          <button class="action-btn danger" id="btn-reset-disk" type="button" disabled>
+            Factory Reset
+          </button>
+        </div>
+      </div>
+
+      <div class="banner hidden" id="banner" role="alert"></div>
+
+      <div id="terminal-container">
+        <div class="instructions-pane hidden" id="instructions-pane">
+          <h3>Instructions</h3>
+          <div id="instructions-content"></div>
+          <div class="resize-handle" id="resize-handle"></div>
+        </div>
+
+        <div class="terminal-wrapper" id="terminal-wrapper">
+          <div class="terminal-host" id="terminal-host"></div>
+
+          <div class="login-overlay" id="login-overlay">
+            <form class="login-form" id="login-form">
+              <button
+                class="close-x hidden"
+                id="login-close-btn"
+                type="button"
+                title="Return to current session (ESC)"
+              >&times;</button>
+              <h2>Overlord Login</h2>
+              <div class="login-subtitle" id="login-subtitle">
+                Booting in-browser Linux VM…
+              </div>
+              <div class="error hidden" id="login-error"></div>
+              <input
+                type="text"
+                id="username"
+                placeholder="Username (e.g. overlord0)"
+                autocomplete="username"
+                required
+              />
+              <input
+                type="password"
+                id="password"
+                placeholder="Password"
+                autocomplete="current-password"
+                required
+              />
+              <button type="submit" id="login-submit">Connect</button>
+              <div class="login-cancel-hint hidden" id="login-cancel-hint">
+                Press <code>ESC</code> to return to your current session
+              </div>
+              <div class="login-hint">
+                Runs real Linux locally in your browser. Tip: you can also use
+                <code>su - overlord1</code> inside the terminal or click
+                <strong>Switch User</strong> to update instructions &amp; progress.
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="fingerprint-dialog" class="modal-backdrop hidden">
+      <div class="modal-card fingerprint-card">
+        <button class="close-x" id="fingerprint-close-btn" type="button">&times;</button>
+        <h3>Browser Fingerprint</h3>
+        <div class="fingerprint-value">
+          <span id="fingerprint-value">Computing…</span>
+          <img
+            src="/assets/copy.png"
+            alt="Copy"
+            class="copy-icon"
+            id="fingerprint-copy-btn"
+            title="Copy to clipboard"
+          />
+        </div>
+        <div class="hint">Press ESC or Q to close</div>
+      </div>
+    </div>
+
+    <div id="confirm-dialog" class="modal-backdrop hidden">
+      <div class="modal-card confirm-card">
+        <h3 id="confirm-title">Confirm Action</h3>
+        <p id="confirm-body"></p>
+        <div class="modal-actions">
+          <button class="action-btn" id="confirm-cancel" type="button">Cancel</button>
+          <button class="action-btn danger" id="confirm-ok" type="button">Confirm</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

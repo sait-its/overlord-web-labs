@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: overlord-web-labs
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: overlord-web-labs
+  template:
+    metadata:
+      labels:
+        app: overlord-web-labs
+    spec:
+      containers:
+        - name: web
+          image: registry.example.com/overlord-web-labs:1.0.0
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: overlord-web-labs
+spec:
+  selector:
+    app: overlord-web-labs
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+  type: ClusterIP

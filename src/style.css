@@ -1,0 +1,580 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: #1e1e1e;
+  color: #e5e5e5;
+  height: 100vh;
+  overflow: hidden;
+  min-width: 360px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.terminal-window {
+  width: 100%;
+  height: 100%;
+  background: #1e1e1e;
+  display: flex;
+  flex-direction: column;
+}
+
+.title-bar {
+  background: #2d2d2d;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 1px solid #1a1a1a;
+  position: relative;
+}
+
+.title-bar-row-1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.title-bar-row-2 {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  gap: 8px;
+  color: #888;
+  font-size: 13px;
+}
+
+.title {
+  color: #e5e5e5;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.title .highlight {
+  color: #27c93f;
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.title .overlord-brand {
+  color: #27c93f;
+  text-shadow: 0 0 10px rgba(39, 201, 63, 0.7);
+  font-weight: 600;
+}
+
+.title.gold {
+  color: #ffd700;
+  text-shadow: 0 0 10px #ffd700;
+}
+
+.server-badge {
+  background: #3a3a3a;
+  color: #bbb;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: "Geist Mono", ui-monospace, monospace;
+}
+
+.progress-container {
+  display: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.progress-container.visible {
+  display: flex;
+}
+
+.progress-bar {
+  width: 120px;
+  height: 8px;
+  background: #444;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  width: 0;
+  background: #27c93f;
+  border-radius: 4px;
+  transition: width 0.3s ease;
+}
+
+.progress-fill.gold {
+  background: linear-gradient(90deg, #ffd700, #ffec8b, #ffd700);
+}
+
+.progress-text {
+  color: #aaa;
+  font-size: 12px;
+  font-family: "Geist Mono", ui-monospace, monospace;
+}
+
+.progress-text.gold {
+  color: #ffd700;
+  text-shadow: 0 0 10px #ffd700;
+}
+
+.instructions-btn {
+  background: #444;
+  color: #e5e5e5;
+  border: none;
+  padding: 5px 10px;
+  border-radius: 4px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.instructions-btn:hover {
+  background: #555;
+}
+
+.instructions-btn.active {
+  background: #27c93f;
+  color: #1e1e1e;
+  font-weight: 600;
+}
+
+.font-controls {
+  display: flex;
+  gap: 4px;
+  margin-right: 4px;
+}
+
+.icon-btn {
+  background: #444;
+  color: #e5e5e5;
+  border: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+}
+
+.icon-btn:hover:not(:disabled) {
+  background: #555;
+}
+
+.icon-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
+.icon-btn img {
+  width: 100%;
+  height: 100%;
+  filter: brightness(0) invert(1);
+}
+
+.action-btn {
+  background: #444;
+  color: #e5e5e5;
+  border: none;
+  padding: 5px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.action-btn:hover:not(:disabled) {
+  background: #555;
+}
+
+.action-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.action-btn.danger {
+  background: #5a2b2b;
+  color: #ffd0ce;
+}
+
+.action-btn.danger:hover:not(:disabled) {
+  background: #773636;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #888;
+  flex-shrink: 0;
+}
+
+.status-dot.connected {
+  background: #27c93f;
+}
+
+.status-dot.disconnected {
+  background: #ff5f56;
+}
+
+.status-dot.connecting {
+  background: #ffbd2e;
+  animation: pulse 1s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.banner {
+  background: #4d3311;
+  color: #ffe2b3;
+  border-bottom: 1px solid #754e1a;
+  padding: 8px 16px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.banner.error {
+  background: #572020;
+  color: #ffd2d0;
+  border-bottom-color: #843131;
+}
+
+#terminal-container {
+  flex: 1;
+  background: #1e1e1e;
+  position: relative;
+  overflow: hidden;
+  padding: 8px;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+#terminal-container.instructions-visible {
+  padding: 0;
+}
+
+.instructions-pane {
+  width: 32vw;
+  min-width: 20vw;
+  max-width: 45vw;
+  background: #1b1b1b;
+  overflow-y: auto;
+  padding: 16px 20px 24px 16px;
+  font-size: 15px;
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  line-height: 1.6;
+  color: #d4d4d4;
+  flex-shrink: 0;
+  position: relative;
+  word-wrap: break-word;
+}
+
+.instructions-pane h3 {
+  color: #27c93f;
+  margin-bottom: 12px;
+  font-size: 16px;
+}
+
+.instructions-pane .username-highlight {
+  color: #27c93f;
+  font-weight: 600;
+}
+
+.instructions-pane hr {
+  border: none;
+  border-top: 1px solid #3a3a3a;
+  margin: 18px 0;
+}
+
+.resize-handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 5px;
+  height: 100%;
+  background: #3a3a3a;
+  cursor: ew-resize;
+}
+
+.resize-handle:hover,
+.resize-handle.dragging {
+  background: #27c93f;
+}
+
+.terminal-wrapper {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+.terminal-wrapper.instructions-visible {
+  padding: 8px;
+}
+
+.terminal-host {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.terminal-host canvas {
+  display: block;
+}
+
+.login-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(24, 24, 24, 0.94);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 16px;
+}
+
+.login-form {
+  position: relative;
+  background: #2d2d2d;
+  border: 1px solid #3f3f3f;
+  padding: 28px 32px;
+  border-radius: 10px;
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.login-form h2 {
+  color: #27c93f;
+  font-size: 20px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.login-subtitle {
+  color: #aaa;
+  font-size: 12px;
+  text-align: center;
+  margin-top: -4px;
+}
+
+.login-subtitle.ready {
+  color: #27c93f;
+}
+
+.login-form input {
+  background: #1e1e1e;
+  border: 1px solid #444;
+  border-radius: 5px;
+  padding: 10px 12px;
+  color: #e5e5e5;
+  font-size: 14px;
+  font-family: "Geist Mono", ui-monospace, monospace;
+}
+
+.login-form input:focus {
+  outline: none;
+  border-color: #27c93f;
+}
+
+.login-form button[type="submit"] {
+  background: #27c93f;
+  color: #161616;
+  border: none;
+  border-radius: 5px;
+  padding: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-top: 4px;
+}
+
+.login-form button[type="submit"]:hover:not(:disabled) {
+  background: #22b037;
+}
+
+.login-form button[type="submit"]:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.login-form .error {
+  background: rgba(255, 95, 86, 0.16);
+  border: 1px solid #ff5f56;
+  color: #ff9c96;
+  padding: 8px 10px;
+  border-radius: 5px;
+  font-size: 13px;
+  text-align: center;
+}
+
+.login-hint {
+  color: #999;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  margin-top: 4px;
+}
+
+.login-hint code,
+.login-cancel-hint code {
+  color: #27c93f;
+  font-family: "Geist Mono", ui-monospace, monospace;
+}
+
+.login-cancel-hint {
+  color: #bbb;
+  font-size: 12px;
+  text-align: center;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+  padding: 16px;
+}
+
+.modal-card {
+  background: #2d2d2d;
+  border: 1px solid #444;
+  padding: 24px;
+  border-radius: 8px;
+  position: relative;
+  max-width: 420px;
+  width: 100%;
+}
+
+.fingerprint-card {
+  text-align: center;
+  max-width: 340px;
+}
+
+.modal-card h3 {
+  color: #e5e5e5;
+  margin-bottom: 14px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.confirm-card p {
+  color: #ccc;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-line;
+  margin-bottom: 18px;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.close-x {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #444;
+  border: none;
+  color: #e5e5e5;
+  font-size: 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.close-x:hover {
+  background: #555;
+}
+
+.fingerprint-value {
+  color: #27c93f;
+  font-family: "Geist Mono", ui-monospace, monospace;
+  font-size: 20px;
+  letter-spacing: 2px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.fingerprint-value .copy-icon {
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
+  filter: brightness(0) invert(0.65);
+  transition: filter 0.3s;
+}
+
+.fingerprint-value .copy-icon:hover {
+  filter: brightness(0) invert(1);
+}
+
+.modal-card .hint {
+  color: #888;
+  font-size: 12px;
+}
+
+@media (max-width: 720px) {
+  .title-bar {
+    padding: 8px 10px;
+  }
+
+  .title-bar-row-1,
+  .title-bar-row-2 {
+    width: 100%;
+    margin-left: 0;
+    flex-wrap: wrap;
+  }
+
+  #terminal-container {
+    flex-direction: column-reverse;
+  }
+
+  .instructions-pane {
+    width: 100% !important;
+    min-width: 0;
+    max-width: none;
+    height: 35vh;
+    border-top: 1px solid #3a3a3a;
+  }
+
+  .resize-handle {
+    top: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    height: 5px;
+    cursor: ns-resize;
+  }
+}

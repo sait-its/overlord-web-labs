@@ -1,0 +1,21 @@
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+my $user = $ARGV[0] // '';
+exit 1 unless $user =~ /^overlord([0-9]|1[0-5])$/;
+
+my $pass = exists $ENV{OVERLORD_PASS} ? $ENV{OVERLORD_PASS} : <STDIN>;
+exit 1 unless defined $pass;
+$pass =~ s/\r?\n\z//;
+
+open my $fh, '<', '/etc/shadow' or exit 1;
+while (my $line = <$fh>) {
+    chomp $line;
+    my ($u, $hash) = split /:/, $line, 3;
+    next unless defined $u && $u eq $user;
+    exit 1 unless defined $hash && $hash =~ /^\$/;
+    my $check = crypt($pass, $hash);
+    exit((defined $check && $check eq $hash) ? 0 : 1);
+}
+exit 1;
