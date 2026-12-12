@@ -69,6 +69,7 @@ const els = {
 
 // State
 let vm = null;
+let vmReady = false;
 let vmReadyPromise = null;
 let shell = null;
 let currentUser = null;
@@ -202,6 +203,16 @@ async function resolveDiskBackend() {
   } catch (err) {
     console.warn("OPFS unavailable or migration failed, falling back to IndexedDB:", err);
     return "idb";
+  }
+}
+
+function updateLoginSubmitState({ authenticating = false } = {}) {
+  if (authenticating) {
+    els.loginSubmit.disabled = true;
+    els.loginSubmit.textContent = "Authenticating…";
+  } else {
+    els.loginSubmit.disabled = !vmReady;
+    els.loginSubmit.textContent = "Connect";
   }
 }
 
@@ -614,14 +625,12 @@ async function startUserSession(username) {
 }
 
 async function authenticateAndLogin(username, password) {
+  if (!vmReady || !vm) return;
   const user = username.trim();
   els.loginError.classList.add("hidden");
-  els.loginSubmit.disabled = true;
-  els.loginSubmit.textContent = "Authenticating…";
+  updateLoginSubmitState({ authenticating: true });
 
   try {
-    if (vmReadyPromise) await vmReadyPromise;
-    if (!vm) throw new Error("Linux VM failed to boot. Click Restart VM to retry.");
 
     const auth = await vm.exec("/usr/local/sbin/overlord-auth", [user], {
       user: "root",
@@ -641,12 +650,13 @@ async function authenticateAndLogin(username, password) {
     els.loginError.textContent = err?.message || "Authentication failed.";
     els.loginError.classList.remove("hidden");
   } finally {
-    els.loginSubmit.disabled = false;
-    els.loginSubmit.textContent = "Connect";
+    updateLoginSubmitState();
   }
 }
 
 async function boot() {
+  vmReady = false;
+  updateLoginSubmitState();
   hideBanner();
   setControlsEnabled(false);
   els.loginSubtitle.textContent = "Booting in-browser Linux VM…";
@@ -727,6 +737,8 @@ async function boot() {
           : "IDB"
       : "Main";
 
+    vmReady = true;
+    updateLoginSubmitState();
     setStatus("connected", `VM Ready (${elapsed} ms · ${modeLabel})`);
     els.loginSubtitle.textContent = `Linux VM ready (${elapsed} ms) — sign in to start`;
     els.loginSubtitle.classList.add("ready");
@@ -742,7 +754,9 @@ async function boot() {
     runningVm.exited.then(({ code, kind }) => {
       if (vm !== runningVm) return;
       vm = null;
+      vmReady = false;
       shell = null;
+      updateLoginSubmitState();
       setStatus("disconnected", "VM stopped");
       showBanner(`Linux VM exited (${kind}, code ${code}). Click Restart VM to boot again.`, {
         isError: true,
@@ -956,6 +970,8 @@ els.btnResetDisk.addEventListener("click", async () => {
   });
   if (!ok) return;
 
+  vmReady = false;
+  updateLoginSubmitState();
   showLoginOverlay();
   setControlsEnabled(false);
   await closeCurrentShell();
