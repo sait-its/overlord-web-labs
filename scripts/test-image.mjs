@@ -37,6 +37,9 @@ try {
       "which sl vim vi less man info gawk sestatus sudo su",
       "sestatus | grep -i disabled",
       "man -w ls",
+      "whatis ls | grep -i directory",
+      "info --output=- ls | head -n 5 | grep -i ls",
+      "bash -n /etc/profile.d/01-overlord.sh && bash -n /etc/bash.bashrc",
     ].join(" && ")],
     ["auth helper valid & invalid", [
       "printf 'overlord0\\n' | /usr/local/sbin/overlord-auth overlord0",
@@ -65,7 +68,7 @@ try {
     console.log(`\n[${name}] exitCode=${res.exitCode}`);
     if (res.stdout.trim()) console.log(res.stdout.trim());
     if (res.stderr.trim()) console.error("[stderr]", res.stderr.trim());
-    if (res.exitCode !== 0) {
+    if (res.exitCode !== 0 || res.stderr.trim()) {
       throw new Error(`Smoke test failed at: ${name}`);
     }
   }

@@ -13,6 +13,8 @@ RUN apt-get update && \
       ca-certificates \
       openssl \
       python3 \
+      man-db \
+      install-info \
     && rm -rf /var/lib/apt/lists/*
 
 # 1. Cross-bootstrap Debian trixie (arm64) minbase with bash & grep
@@ -80,7 +82,13 @@ RUN mkdir -p /rootfs/etc/pam.d /rootfs/var/cache/man && \
     chown 0:0 /rootfs/usr/bin/su /rootfs/usr/bin/sudo && \
     chmod 4755 /rootfs/usr/bin/su /rootfs/usr/bin/sudo && \
     if [ -f /rootfs/etc/sudoers ]; then chown 0:0 /rootfs/etc/sudoers && chmod 440 /rootfs/etc/sudoers; fi && \
-    if [ -d /rootfs/usr/libexec/sudo ]; then chown -R 0:0 /rootfs/usr/libexec/sudo; fi
+    if [ -d /rootfs/usr/libexec/sudo ]; then chown -R 0:0 /rootfs/usr/libexec/sudo; fi && \
+    rm -f /rootfs/usr/share/info/dir && \
+    for f in /rootfs/usr/share/info/*.info*; do [ -f "$f" ] && install-info "$f" /rootfs/usr/share/info/dir || true; done && \
+    printf 'MANDATORY_MANPATH /rootfs/usr/share/man\nMANDB_MAP /rootfs/usr/share/man /rootfs/var/cache/man\n' > /tmp/mandb.conf && \
+    mandb -C /tmp/mandb.conf -c -q && \
+    rm -f /tmp/mandb.conf && \
+    chmod -R a+rX /rootfs/var/cache/man /rootfs/usr/share/info
 
 # 3. Create overlord0 through overlord15 users (UIDs/GIDs 1000..1015) with exact passwords
 RUN python3 - <<'PY'
@@ -266,8 +274,8 @@ COPY --chmod=400 scripts/overlord-files/challenges/data/P9 /rootfs/challenges/da
 RUN mkdir -p /rootfs/etc/sudoers.d /rootfs/etc/profile.d
 COPY --chmod=440 scripts/overlord-files/etc/sudoers.d/overlord14 /rootfs/etc/sudoers.d/overlord14
 COPY --chmod=644 scripts/overlord-files/etc/profile.d/00-aliases.sh /rootfs/etc/profile.d/00-aliases.sh
-RUN printf 'export PATH="/usr/local/bin:/usr/bin:/bin:/usr/games"\nexport TERM="${TERM:-xterm-256color}"\nif [ -n "${BASH_VERSION:-}" ]; then\n  PS1="\\u@\\h:\\w\\$ "\nfi\n' > /rootfs/etc/profile.d/01-overlord.sh && \
-    chmod 644 /rootfs/etc/profile.d/01-overlord.sh
+COPY --chmod=644 scripts/01-overlord.sh /rootfs/etc/profile.d/01-overlord.sh
+RUN printf '\n# Overlord prompt & OSC title sync (also covers non-login su shells)\nif [ -n "${BASH_VERSION:-}" ] && [ -n "${PS1:-}" ] && [ -f /etc/profile.d/01-overlord.sh ]; then\n  . /etc/profile.d/01-overlord.sh\nfi\n' >> /rootfs/etc/bash.bashrc
 
 # 6. unkernel init script & shadow auth helper
 COPY --chmod=755 scripts/kw-init /rootfs/usr/local/sbin/kw-init

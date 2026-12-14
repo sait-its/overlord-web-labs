@@ -70,7 +70,7 @@ const els = {
 // State
 let vm = null;
 let vmReady = false;
-let vmReadyPromise = null;
+let bootSeq = 0;
 let shell = null;
 let currentUser = null;
 let canDismissLogin = false;
@@ -79,6 +79,7 @@ let term = null;
 let fitAddon = null;
 let termInputDisposable = null;
 let termResizeDisposable = null;
+let termTitleDisposable = null;
 let bootOutputUnsub = null;
 let instructionsData = null;
 let maxOverlordLevel = 15;
@@ -260,6 +261,10 @@ function mountTerminal() {
     termResizeDisposable.dispose();
     termResizeDisposable = null;
   }
+  if (termTitleDisposable) {
+    termTitleDisposable.dispose();
+    termTitleDisposable = null;
+  }
   if (term) {
     try {
       term.write("\x1b[?1049l\x1b[2J\x1b[3J\x1b[H");
@@ -292,6 +297,15 @@ function mountTerminal() {
   if (typeof term.onResize === "function") {
     termResizeDisposable = term.onResize(({ cols, rows }) => {
       if (shell) shell.resize(cols, rows);
+    });
+  }
+  if (typeof term.onTitleChange === "function") {
+    termTitleDisposable = term.onTitleChange((title) => {
+      if (!shell) return;
+      const match = title.match(/^(overlord(?:[0-9]|1[0-5]))@overlord$/);
+      if (match && match[1] !== currentUser) {
+        applyActiveUserUI(match[1]);
+      }
     });
   }
   termInputDisposable = term.onData((data) => {
@@ -548,6 +562,16 @@ function dismissLoginOverlay() {
   if (term) term.focus();
 }
 
+function applyActiveUserUI(username) {
+  currentUser = username;
+  setStatus("connected", `${username}@overlord`);
+  updateProgressUI(username);
+  renderInstructionsForUser(username);
+  if (canDismissLogin) {
+    els.loginCancelHint.innerHTML = `Press <code>ESC</code> to return to <code>${escapeHtml(username)}</code>`;
+  }
+}
+
 async function closeCurrentShell() {
   if (!shell) return;
   const oldShell = shell;
@@ -580,16 +604,13 @@ async function startUserSession(username) {
   }
 
   shell = pty;
-  currentUser = username;
   canDismissLogin = false;
 
   els.loginCloseBtn.classList.add("hidden");
   els.loginCancelHint.classList.add("hidden");
   els.loginOverlay.classList.add("hidden");
   els.switchUserBtn.classList.remove("hidden");
-  setStatus("connected", `${username}@overlord`);
-  updateProgressUI(username);
-  renderInstructionsForUser(username);
+  applyActiveUserUI(username);
   if (window.innerWidth > 720 && !instructionsPaneVisible) {
     setInstructionsVisible(true);
   }
@@ -655,6 +676,7 @@ async function authenticateAndLogin(username, password) {
 }
 
 async function boot() {
+  const myBoot = ++bootSeq;
   vmReady = false;
   updateLoginSubmitState();
   hideBanner();
@@ -669,12 +691,14 @@ async function boot() {
     vm = null;
     await stopKernel(oldVm, { sync: true });
   }
+  if (myBoot !== bootSeq) return;
 
   const t0 = performance.now();
   const useWorker = typeof crossOriginIsolated !== "undefined" && crossOriginIsolated;
   setStatus("connecting", "Checking browser support…");
 
   const termReady = ghosttyReady.then(() => {
+    if (myBoot !== bootSeq) return;
     mountTerminal();
     term.write("\x1b[90m[overlord] Loading unkernel.wasm + Debian trixie Overlord image…\x1b[0m\r\n");
   });
@@ -684,9 +708,11 @@ async function boot() {
     useWorker && !diskLock?.persistent ? acquireDiskLock() : Promise.resolve(diskLock),
   ]);
   diskLock = acquiredLock;
+  if (myBoot !== bootSeq) return;
 
   if (!support.ok) {
     await termReady.catch(() => {});
+    if (myBoot !== bootSeq) return;
     setStatus("disconnected", "Unsupported browser");
     els.loginSubtitle.textContent = "Browser missing required WebAssembly JSPI support.";
     showBanner(
@@ -703,6 +729,8 @@ async function boot() {
     const diskMode = !useWorker || diskLock?.persistent ? "persistent" : "snapshot";
     const diskBackend =
       useWorker && diskMode === "persistent" ? await resolveDiskBackend() : null;
+    if (myBoot !== bootSeq) return;
+
     const disks = diskBackend
       ? [{ kind: "data", template: "bundled", mode: "persistent", backend: diskBackend }]
       : undefined;
@@ -713,17 +741,29 @@ async function boot() {
         worker: useWorker,
         disks,
         onProgress: (p) => {
-          setStatus("connecting", `Stage: ${p.stage}…`);
+          if (myBoot === bootSeq) setStatus("connecting", `Stage: ${p.stage}…`);
         },
       }),
       termReady,
     ]);
+
+    if (myBoot !== bootSeq) {
+      await stopKernel(kernel, { sync: false });
+      return;
+    }
 
     vm = kernel;
     attachBootOutput(vm);
 
     // Wait for kwbox tty daemon to be ready with a fast no-op exec
     const readyCheck = await vm.exec("/bin/true", [], { user: "root" });
+    if (myBoot !== bootSeq) {
+      if (vm === kernel) {
+        vm = null;
+        await stopKernel(kernel, { sync: false });
+      }
+      return;
+    }
     if (readyCheck.exitCode !== 0) {
       throw new Error("VM init did not become ready");
     }
@@ -752,7 +792,7 @@ async function boot() {
 
     const runningVm = vm;
     runningVm.exited.then(({ code, kind }) => {
-      if (vm !== runningVm) return;
+      if (vm !== runningVm || myBoot !== bootSeq) return;
       vm = null;
       vmReady = false;
       shell = null;
@@ -765,6 +805,7 @@ async function boot() {
       els.btnResetDisk.disabled = isSnapshotMode();
     });
   } catch (err) {
+    if (myBoot !== bootSeq) return;
     setStatus("disconnected", "Boot failed");
     els.loginSubtitle.textContent = "Failed to boot Linux VM.";
     showBanner(`Failed to boot Linux VM: ${err?.message ?? err}`, { isError: true });
@@ -951,7 +992,7 @@ document.addEventListener("keydown", (e) => {
 
 els.btnRestart.addEventListener("click", () => {
   showLoginOverlay();
-  vmReadyPromise = boot().catch(() => {});
+  boot().catch(() => {});
 });
 
 els.btnResetDisk.addEventListener("click", async () => {
@@ -970,6 +1011,7 @@ els.btnResetDisk.addEventListener("click", async () => {
   });
   if (!ok) return;
 
+  ++bootSeq;
   vmReady = false;
   updateLoginSubmitState();
   showLoginOverlay();
@@ -991,7 +1033,7 @@ els.btnResetDisk.addEventListener("click", async () => {
       console.warn("resetDataDisk:", res.reason);
     }
   }
-  vmReadyPromise = boot().catch(() => {});
+  boot().catch(() => {});
 });
 
 document.addEventListener("visibilitychange", () => {
@@ -1008,4 +1050,4 @@ initResizeHandle();
 loadInstructions();
 loadServerName();
 els.usernameInput.focus();
-vmReadyPromise = boot().catch(() => {});
+boot().catch(() => {});
