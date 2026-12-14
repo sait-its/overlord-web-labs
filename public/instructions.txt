@@ -67,13 +67,13 @@ For this challenge cd to the root of the drive, then proceed into the etc folder
 
 We intentionally took that last challenge into the "/etc/selinux" folder. selinux stands for "Security Enhanced Linux". It's a framework that uses policies to make decisions if an application or process can access an object like a file or folder. It's an important part of properly securing a Linux installation - but for us in the 2nd and 3rd semesters, we aren't teaching how to configure it and it OFTEN gets in the way of other services working properly, like apache, sendmail and others - causing a lot of grief for students - everything is configured right, but the service is unable to access the files or folders it needs because it's not allowed in SELinux. For us, we'll mostly just turn SELinux off at this point, although you may revisit this in security courses. 
 
-You can check the man page (man selinux) and search the web for a tool that will describe the current status of selinux on the overlord server. The password for overlord4 is the output of this tool.
+You can check the man page (man selinux) and search the web for a tool that will describe the current status of selinux on the overlord server. The password for overlord4 is the output of this tool (use all lowercase).
 
 ===========overlord4======================
 
 You've likely been using "cat" so far to look at the contents of a file, and it's great at that, but it is actually short for "concatenate" - if you aren't sure what that means... then you should look it up.
 
-So... - using cat (check the man pages or online for more advanced usages) to view the files, go to the /challenges folder and get the output of all the files at the same time. Combine the files you have access to in order to create the password for overlord5 
+So... - using cat (check the man pages or online for more advanced usages) to view the files, go to the /challenges folder and get the output of all the files at the same time. Combine the files you have access to in the order one, two, three to create the password for overlord5 
 
 - we may revisit some different techniques for doing this down the road, at this point you might be reduced to laboriously cutting and pasting strings together, but try doing some investigation to see if you can get the output to single string
 
