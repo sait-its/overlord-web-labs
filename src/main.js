@@ -14,6 +14,7 @@ const DISTRO_URL = `/distros/debian-${imageVersion.trim()}.erofs`;
 const DISK_LOCK_NAME = "overlord-unkernel-data-disk";
 const FONT_SIZE_KEY = "overlord-font-size";
 const DEVICE_ID_KEY = "overlord-device-id";
+const LAST_USER_KEY = "overlord-last-user";
 const MIN_FONT_SIZE = 12;
 const MAX_FONT_SIZE = 28;
 const DEFAULT_LOGIN_TITLE =
@@ -86,6 +87,7 @@ let instructionsData = null;
 let maxOverlordLevel = 15;
 let instructionsPaneVisible = false;
 let cachedFingerprint = null;
+let fingerprintPrevFocus = null;
 
 const ghosttyReady = initGhostty();
 
@@ -462,6 +464,48 @@ function escapeHtml(text) {
     .replace(/"/g, "&quot;");
 }
 
+function formatInstructionText(text) {
+  let html = escapeHtml(text.trim());
+  html = html.replace(/https?:\/\/[^\s<]+/g, (raw) => {
+    const match = raw.match(/^(.*?)([.,);!?]*)$/);
+    const url = match ? match[1] : raw;
+    const trailing = match ? match[2] : "";
+    return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="instruction-link">${url}</a>${trailing}`;
+  });
+  html = html.replace(
+    /\b([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b/g,
+    '<a href="mailto:$1" class="instruction-link">$1</a>'
+  );
+  return html.replace(/\n/g, "<br>");
+}
+
+function getSavedLastUser() {
+  try {
+    const saved = localStorage.getItem(LAST_USER_KEY) || "";
+    return /^overlord([0-9]|1[0-5])$/.test(saved) ? saved : "";
+  } catch {
+    return "";
+  }
+}
+
+function saveLastUser(username) {
+  try {
+    if (/^overlord([0-9]|1[0-5])$/.test(username)) {
+      localStorage.setItem(LAST_USER_KEY, username);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearLastUser() {
+  try {
+    localStorage.removeItem(LAST_USER_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function getOverlordLevel(username) {
   const match = username.match(/^overlord(\d+)$/);
   return match ? parseInt(match[1], 10) : null;
@@ -527,8 +571,8 @@ function renderInstructionsForUser(username) {
   }
 
   if (found) {
-    const generalHtml = escapeHtml(general.trim()).replace(/\n/g, "<br>");
-    const userHtml = escapeHtml(specific.trim()).replace(/\n/g, "<br>");
+    const generalHtml = formatInstructionText(general);
+    const userHtml = formatInstructionText(specific);
     els.instructionsContent.innerHTML =
       `Hi, <span class="username-highlight">${escapeHtml(username)}</span>. ${generalHtml}` +
       "<hr>" +
@@ -599,6 +643,7 @@ function dismissLoginOverlay() {
 
 function applyActiveUserUI(username) {
   currentUser = username;
+  saveLastUser(username);
   setStatus("connected", `${username}@overlord`);
   updateProgressUI(username);
   renderInstructionsForUser(username);
@@ -852,10 +897,12 @@ async function boot() {
 
 function askConfirm({ title, body, confirmLabel = "Confirm" }) {
   return new Promise((resolve) => {
+    const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     els.confirmTitle.textContent = title;
     els.confirmBody.textContent = body;
     els.confirmOk.textContent = confirmLabel;
     els.confirmDialog.classList.remove("hidden");
+    els.confirmCancel.focus();
 
     const cleanup = (result) => {
       els.confirmDialog.classList.add("hidden");
@@ -863,6 +910,7 @@ function askConfirm({ title, body, confirmLabel = "Confirm" }) {
       els.confirmCancel.removeEventListener("click", onCancel);
       els.confirmDialog.removeEventListener("click", onBackdrop);
       document.removeEventListener("keydown", onKey);
+      prevFocus?.focus();
       resolve(result);
     };
     const onOk = () => cleanup(true);
@@ -871,7 +919,17 @@ function askConfirm({ title, body, confirmLabel = "Confirm" }) {
       if (e.target === els.confirmDialog) cleanup(false);
     };
     const onKey = (e) => {
-      if (e.key === "Escape") cleanup(false);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        cleanup(false);
+      } else if (e.key === "Tab") {
+        e.preventDefault();
+        if (document.activeElement === els.confirmCancel) {
+          els.confirmOk.focus();
+        } else {
+          els.confirmCancel.focus();
+        }
+      }
     };
 
     els.confirmOk.addEventListener("click", onOk);
@@ -879,6 +937,23 @@ function askConfirm({ title, body, confirmLabel = "Confirm" }) {
     els.confirmDialog.addEventListener("click", onBackdrop);
     document.addEventListener("keydown", onKey);
   });
+}
+
+function openFingerprintDialog() {
+  fingerprintPrevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const fp = computeFingerprint().substring(0, 12);
+  els.fingerprintValue.textContent = fp;
+  els.fingerprintDialog.classList.remove("hidden");
+  els.fingerprintCloseBtn.focus();
+  navigator.clipboard?.writeText(fp).catch(() => {});
+}
+
+function closeFingerprintDialog() {
+  if (els.fingerprintDialog.classList.contains("hidden")) return;
+  els.fingerprintDialog.classList.add("hidden");
+  const prev = fingerprintPrevFocus;
+  fingerprintPrevFocus = null;
+  prev?.focus();
 }
 
 function initResizeHandle() {
@@ -974,20 +1049,12 @@ els.loginOverlay.addEventListener("click", (e) => {
 els.fontDecreaseBtn.addEventListener("click", () => applyFontSize(currentFontSize - 2));
 els.fontIncreaseBtn.addEventListener("click", () => applyFontSize(currentFontSize + 2));
 
-els.fingerprintBtn.addEventListener("click", () => {
-  const fp = computeFingerprint().substring(0, 12);
-  els.fingerprintValue.textContent = fp;
-  els.fingerprintDialog.classList.remove("hidden");
-  navigator.clipboard?.writeText(fp).catch(() => {});
-});
-
-els.fingerprintCloseBtn.addEventListener("click", () => {
-  els.fingerprintDialog.classList.add("hidden");
-});
+els.fingerprintBtn.addEventListener("click", openFingerprintDialog);
+els.fingerprintCloseBtn.addEventListener("click", closeFingerprintDialog);
 
 els.fingerprintDialog.addEventListener("click", (e) => {
   if (e.target === els.fingerprintDialog) {
-    els.fingerprintDialog.classList.add("hidden");
+    closeFingerprintDialog();
   }
 });
 
@@ -999,7 +1066,7 @@ els.fingerprintCopyBtn.addEventListener("click", async () => {
       "brightness(0) saturate(100%) invert(58%) sepia(85%) saturate(1352%) hue-rotate(75deg)";
     setTimeout(() => {
       els.fingerprintCopyBtn.style.filter = "";
-      els.fingerprintDialog.classList.add("hidden");
+      closeFingerprintDialog();
     }, 1000);
   } catch {
     // ignore
@@ -1011,7 +1078,8 @@ document.addEventListener("keydown", (e) => {
     !els.fingerprintDialog.classList.contains("hidden") &&
     (e.key === "Escape" || e.key === "q" || e.key === "Q")
   ) {
-    els.fingerprintDialog.classList.add("hidden");
+    e.preventDefault();
+    closeFingerprintDialog();
     return;
   }
   if (
@@ -1047,6 +1115,7 @@ els.btnResetDisk.addEventListener("click", async () => {
   if (!ok) return;
 
   ++bootSeq;
+  clearLastUser();
   vmReady = false;
   updateLoginSubmitState();
   showLoginOverlay();
@@ -1084,5 +1153,11 @@ updateFontButtons();
 initResizeHandle();
 loadInstructions();
 loadServerName();
-els.usernameInput.focus();
+const savedUser = getSavedLastUser();
+if (savedUser) {
+  els.usernameInput.value = savedUser;
+  els.passwordInput.focus();
+} else {
+  els.usernameInput.focus();
+}
 boot().catch(() => {});

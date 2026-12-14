@@ -307,6 +307,16 @@ body {
   margin: 18px 0;
 }
 
+.instructions-pane a.instruction-link {
+  color: #6c9ef8;
+  text-decoration: underline;
+  word-break: break-all;
+}
+
+.instructions-pane a.instruction-link:hover {
+  color: #93b8ff;
+}
+
 .resize-handle {
   position: absolute;
   top: 0;

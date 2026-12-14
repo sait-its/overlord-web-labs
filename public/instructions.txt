@@ -73,7 +73,7 @@ You can check the man page (man selinux) and search the web for a tool that will
 
 You've likely been using "cat" so far to look at the contents of a file, and it's great at that, but it is actually short for "concatenate" - if you aren't sure what that means... then you should look it up.
 
-So... - using cat (check the man pages or online for more advanced usages) to view the files, go to the /challenges folder and get the output of all the files at the same time. Combine the files you have access to in order to create the password for overlord3 
+So... - using cat (check the man pages or online for more advanced usages) to view the files, go to the /challenges folder and get the output of all the files at the same time. Combine the files you have access to in order to create the password for overlord5 
 
 - we may revisit some different techniques for doing this down the road, at this point you might be reduced to laboriously cutting and pasting strings together, but try doing some investigation to see if you can get the output to single string
 

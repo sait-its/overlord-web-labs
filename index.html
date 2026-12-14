@@ -91,7 +91,7 @@
         <div class="terminal-wrapper" id="terminal-wrapper">
           <div class="terminal-host" id="terminal-host"></div>
 
-          <div class="login-overlay" id="login-overlay">
+          <div class="login-overlay" id="login-overlay" role="dialog" aria-modal="true" aria-labelledby="login-title">
             <form class="login-form" id="login-form">
               <button
                 class="close-x hidden"
@@ -99,7 +99,7 @@
                 type="button"
                 title="Return to current session (ESC)"
               >&times;</button>
-              <h2>Overlord Login</h2>
+              <h2 id="login-title">Overlord Login</h2>
               <div class="login-subtitle" id="login-subtitle">
                 Booting in-browser Linux VM…
               </div>
@@ -133,10 +133,10 @@
       </div>
     </div>
 
-    <div id="fingerprint-dialog" class="modal-backdrop hidden">
+    <div id="fingerprint-dialog" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="fingerprint-title">
       <div class="modal-card fingerprint-card">
         <button class="close-x" id="fingerprint-close-btn" type="button">&times;</button>
-        <h3>Browser Fingerprint</h3>
+        <h3 id="fingerprint-title">Browser Fingerprint</h3>
         <div class="fingerprint-value">
           <span id="fingerprint-value">Computing…</span>
           <img
@@ -151,7 +151,7 @@
       </div>
     </div>
 
-    <div id="confirm-dialog" class="modal-backdrop hidden">
+    <div id="confirm-dialog" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
       <div class="modal-card confirm-card">
         <h3 id="confirm-title">Confirm Action</h3>
         <p id="confirm-body"></p>
