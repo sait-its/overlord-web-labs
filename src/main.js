@@ -700,11 +700,22 @@ async function startUserSession(username) {
   }
   term.focus();
 
+  const oscDecoder = new TextDecoder();
+  let oscTail = "";
   const outputDone = pty.output.pipeTo(
     new WritableStream({
       write(bytes) {
         if (vm !== kernel || shell !== pty) return;
         if (term) term.write(bytes);
+        const chunk = oscTail + oscDecoder.decode(bytes, { stream: true });
+        let matchedUser = null;
+        for (const m of chunk.matchAll(/\x1b\][02];(overlord(?:[0-9]|1[0-5]))@overlord(?:\x07|\x1b\\)/g)) {
+          matchedUser = m[1];
+        }
+        oscTail = chunk.length > 64 ? chunk.slice(-64) : chunk;
+        if (matchedUser && matchedUser !== currentUser) {
+          applyActiveUserUI(matchedUser);
+        }
       },
     })
   );
