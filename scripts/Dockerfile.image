@@ -11,7 +11,6 @@ RUN apt-get update && \
       fakeroot \
       erofs-utils \
       ca-certificates \
-      openssl \
       python3 \
       man-db \
       install-info \
@@ -90,27 +89,25 @@ RUN mkdir -p /rootfs/etc/pam.d /rootfs/var/cache/man && \
     rm -f /tmp/mandb.conf && \
     chmod -R a+rX /rootfs/var/cache/man /rootfs/usr/share/info
 
-# 3. Create overlord0 through overlord15 users (UIDs/GIDs 1000..1015) with exact passwords
+# 3. Create overlord0 through overlord15 users (UIDs/GIDs 1000..1015) with pre-computed SHA-512 shadow hashes
 RUN python3 - <<'PY'
-import subprocess
-
-passwords = {
-    0: "overlord0",
-    1: "1BEE69A46BA811185C194762ABAEAE90",
-    2: "E3ABFA9AB481924E8F22247422B17A68",
-    3: "F8C3C541257A6C31F6FBC697A50F46D9FC8BCC30",
-    4: "disabled",
-    5: "FD477E59341B9866C2B2622CB1ABFA3",
-    6: "34BBC67B41EBCFED9EAF1763F087B6E0",
-    7: "A3A168019D845C6F0469104F66A9E744",
-    8: "E891392340E3414361AB82B4CEEDDAD3",
-    9: "0E66AA3785AE8FAEDD8A713A77EF5A46",
-    10: "And",
-    11: "7h3 pr1nc355 15 1n 4n07h3r c457l3!",
-    12: "FBEF888CC94EBD344345C7250DB64A53C60E5CFC",
-    13: "7C0AA8CD652DC931047D0BB0C4B0470FCEAD430B",
-    14: "11C8A5135D00B75FB33FCDCAE2D236254EC50832142",
-    15: "5BO6FFE738ADADC5B9AF63E6117AB9973AD78693",
+shadow_hashes = {
+    0: "$6$CFvhvR9RgOZNfAfn$PS0tMnDZQA8sauumXmrZ3Cpz8sXbE6TpaKrUJHAyW3WLKqY0zuCSENo4nDg2JtkA/UTuJzG/f2muYkQqfQNuu.",
+    1: "$6$DJtCNlQWQxhI.XAb$SSja1JAbNRU4ea2zqs3EMKUSuibz2xd.fFJGOzrMJDcSij0w8hu3DofkIM1xr56435QNotzzFzJ4bdtGaz/Ox.",
+    2: "$6$4NkS5LTKisV8gstt$7udBJn0UTpc5UNktQ2RGENK5xedQNhYo3gVVzDOwd4wYFvo/7heMx.zuevMRYUZDxXA95drHe6p7OLaZYr7ge.",
+    3: "$6$.NZ17t9KUYy/EbPp$ZMV8Lo5TqeRVb1PECSc70EJVUNaDvV7FN8ScGOqZDxdhyrNvvLjiw4Cgqj7CqEcLV/SwzemouKd8UdqQvd2vN1",
+    4: "$6$m70Db9qo.gK0R00j$sSpjhFy86waHvIZewg7sQitd8fBUtck1iceqOJVfAdp6HKHD/XOU8Q42pCbzFhRHqobMkoM8.OAjBj/CMx0L7/",
+    5: "$6$/ubOM6gXUAW1PpMB$.NenFrg19MW32IS/v86wQOms06NbovZB3bwCjN0QkUFvXMfDJOyar3jpNTWNWt2TR.MXE/0OBl/DY3lHjtDCJ1",
+    6: "$6$IqBcr8vZEuVEUrod$Wxm5zbre6mWNFlx89fljfjnYV60S2mus9TyEdrnO0CQg9cKQQ3hr9m8bmg3I3Kmsf/ZtPZ5pzvGTb5zV3tgcR.",
+    7: "$6$Rb9Bo/fxxrMx0RIf$ZpWS9YuVRW.XPC1bjzQy670XHW35jHnR8zhIN9UTnxkYYp6hroYI7Rf3Eemq4HRihf5euugz2bADTJUrgqMdJ.",
+    8: "$6$IH9DogsG6hZ26M.c$xW2YE7RhszXbUrinosNpy.RztBGMDMf0ET5oDsPM33XChazO30qn5yq0YUYGrk24IbO9Vcao2Uvbms0FtScHK.",
+    9: "$6$95I9O/RTBmJB/dNe$AJD2DhJWhZAWK7fTWOBRWNQOfy9VeZgnz73l62xdreK.Z.TdUYmEYvNBXln69tA/dVcUin0NfznaDiDoYq3oD.",
+    10: "$6$EHyXhEzXI5VOHHFO$grzBFFCXIhqAMSH/1/SnhmszzzBNehEhDWfkeNhE/cR9ruMVwO4OzgY12B2d.3GWOvsaL/9hRlfWq8Z4y/YAr.",
+    11: "$6$4myrEs88DfVmsWRL$sOvaWCCufeeBVoDnzfUwgryfPWtlEMiIciLpIhViAgxz9nIQhe12doXSq06SH/IQBaLiCk0DXx/H9pDPxVui80",
+    12: "$6$MdLmwKrEiRjEfmz.$Q9YxcFHhpk8uUYBH.CT3SmPjMhk1JV1MKIJoqWg/kAgKzdN1GTR7IQnJv1BO/nlHe71B2AHhF02cwGSJhuHJC/",
+    13: "$6$4uLtuuSvx8.rC2No$G/7o3msOyBu4CFtbiidWJNP7YBJ8minMCKqNUFdyYq7K8hR6Oxf/sGaJuw9CcxKep3gFOJAYG0VShjtmrGv3H.",
+    14: "$6$h6aZh1C6v0u8icDc$E0avQl0ojPdAlgli1pwdGQ3ys1iBKafV89hQTcMbzYmz5x2CgwWue3U.PtUidMEUwjCX2JiCR4Qv3PElbhIJ00",
+    15: "$6$YusUrgvTqnD0xjqd$U215KCsLrUUgotjKsZFKgC2DrL.MzN9gj6Ec3ptrhsPe7GXOiDRJYIufR2.FXHCuLYB0XywNpYEm.OtapZQr5/",
 }
 
 with open("/rootfs/etc/passwd", "a") as fp, \
@@ -120,13 +117,9 @@ with open("/rootfs/etc/passwd", "a") as fp, \
         uid = 1000 + i
         user = f"overlord{i}"
         gecos = "overlord0" if i == 0 else ""
-        pw_hash = subprocess.check_output(
-            ["openssl", "passwd", "-6", "-stdin"],
-            input=(passwords[i] + "\n").encode(),
-        ).decode().strip()
         fp.write(f"{user}:x:{uid}:{uid}:{gecos}:/home/{user}:/bin/bash\n")
         fg.write(f"{user}:x:{uid}:\n")
-        fs.write(f"{user}:{pw_hash}:20000:0:99999:7:::\n")
+        fs.write(f"{user}:{shadow_hashes[i]}:20000:0:99999:7:::\n")
 PY
 RUN SHADOW_GID="$(awk -F: '$1=="shadow"{print $3}' /rootfs/etc/group)" && \
     chown 0:"${SHADOW_GID:-42}" /rootfs/etc/shadow && \

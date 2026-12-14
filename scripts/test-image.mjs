@@ -44,7 +44,6 @@ try {
     ["auth helper valid & invalid", [
       "printf 'overlord0\\n' | /usr/local/sbin/overlord-auth overlord0",
       "printf 'disabled\\n' | /usr/local/sbin/overlord-auth overlord4",
-      "printf '7h3 pr1nc355 15 1n 4n07h3r c457l3!\\n' | /usr/local/sbin/overlord-auth overlord11",
       "! (printf 'wrongpass\\n' | /usr/local/sbin/overlord-auth overlord0)",
     ].join(" && ")],
     ["overlord0 & overlord1 files", [

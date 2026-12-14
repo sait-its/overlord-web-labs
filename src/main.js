@@ -13,6 +13,7 @@ import imageVersion from "../scripts/image-version?raw";
 const DISTRO_URL = `/distros/debian-${imageVersion.trim()}.erofs`;
 const DISK_LOCK_NAME = "overlord-unkernel-data-disk";
 const FONT_SIZE_KEY = "overlord-font-size";
+const DEVICE_ID_KEY = "overlord-device-id";
 const MIN_FONT_SIZE = 12;
 const MAX_FONT_SIZE = 28;
 const DEFAULT_LOGIN_TITLE =
@@ -359,9 +360,42 @@ async function stopKernel(kernel, { sync = true } = {}) {
   }
 }
 
+function getOrCreateDeviceId() {
+  try {
+    let id = localStorage.getItem(DEVICE_ID_KEY);
+    if (!id) {
+      if (typeof crypto?.randomUUID === "function") {
+        id = crypto.randomUUID();
+      } else {
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        id = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+      }
+      localStorage.setItem(DEVICE_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return "";
+  }
+}
+
+function getWebglRenderer() {
+  try {
+    const canvas = document.createElement("canvas");
+    const gl = canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
+    if (!gl) return "";
+    const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+    if (!dbg) return "";
+    return `${gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) || ""}|${gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || ""}`;
+  } catch {
+    return "";
+  }
+}
+
 function computeFingerprint() {
   if (cachedFingerprint) return cachedFingerprint;
   const parts = [
+    getOrCreateDeviceId(),
     navigator.userAgent || "",
     navigator.language || "",
     String(navigator.hardwareConcurrency || ""),
@@ -369,6 +403,7 @@ function computeFingerprint() {
     `${screen.width}x${screen.height}x${screen.colorDepth}`,
     Intl.DateTimeFormat().resolvedOptions().timeZone || "",
     navigator.platform || "",
+    getWebglRenderer(),
   ];
   const digest = sha256(new TextEncoder().encode(parts.join("|")));
   cachedFingerprint = Array.from(digest)
