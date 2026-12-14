@@ -476,10 +476,6 @@ function formatInstructionText(text) {
     const trailing = match ? match[2] : "";
     return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="instruction-link">${url}</a>${trailing}`;
   });
-  html = html.replace(
-    /\b([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b/g,
-    '<a href="mailto:$1" class="instruction-link">$1</a>'
-  );
   return html.replace(/\n/g, "<br>");
 }
 
