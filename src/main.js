@@ -1,3 +1,7 @@
+import "@fontsource/geist-mono/400.css";
+import "@fontsource/geist-mono/500.css";
+import "@fontsource/geist-mono/600.css";
+import "@fontsource/geist-mono/700.css";
 import { FitAddon, init as initGhostty, Terminal } from "ghostty-web";
 import { sha256 } from "@noble/hashes/sha2.js";
 import {
